@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zombie Escape 3D - Fixed Labirin</title>
+    <style>
+        html, body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #000; 
+            font-family: sans-serif; 
+            user-select: none;
+            touch-action: none;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+        #canvas-container { width: 100vw; height: 100vh; }
+        
+        /* UI HUD Utama */
+        #ui { position: absolute; top: 10px; left: 10px; color: #fff; text-shadow: 2px 2px #000; font-size: 16px; pointer-events: none; z-index: 10; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,0,0,0.8); transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+        
+        /* MINI-MAP (Pojok Kanan Bawah) */
+        #minimap {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 140px;
+            height: 110px;
+            background: rgba(0, 0, 0, 0.85);
+            border: 2px solid #fff;
+            border-radius: 5px;
+            z-index: 12;
+        }
+
+        /* Layar Menu Game */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(0,0,0,0.95); color: #fff; text-align: center; z-index: 20; }
+        .screen h1 { color: #ff0000; font-size: 36px; margin-bottom: 10px; text-shadow: 3px 3px #000; letter-spacing: 2px; }
+        .screen p { font-size: 15px; max-width: 450px; margin-bottom: 25px; line-height: 1.5; padding: 0 20px; color: #ccc; }
+        
+        #btn-start { 
+            padding: 15px 40px; 
+            font-size: 22px; 
+            background: #0000ff; 
+            color: #fff; 
+            border: 3px solid #fff; 
+            cursor: pointer; 
+            border-radius: 8px; 
+            font-weight: bold;
+            box-shadow: 0 0 15px rgba(0,0,255,0.6);
+            pointer-events: auto;
+        }
+        #btn-start:active { background: #ff0000; }
+        
+        .hidden { display: none !important; }
+
+        /* Kontrol Analog & Aksi HP */
+        #mobile-controls { position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 15; }
+        #touch-joystick { position: absolute; bottom: 30px; left: 30px; width: 110px; height: 110px; background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.4); border-radius: 50%; pointer-events: auto; }
+        #joystick-knob { position: absolute; top: 32px; left: 32px; width: 45px; height: 45px; background: rgba(255,255,255,0.6); border-radius: 50%; }
+        
+        #btn-attack { position: absolute; bottom: 150px; right: 25px; width: 80px; height: 80px; background: rgba(255,0,0,0.7); border: 2px solid #fff; border-radius: 50%; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 15px; pointer-events: auto; }
+        #btn-switch { position: absolute; bottom: 245px; right: 35px; width: 60px; height: 60px; background: rgba(0,0,255,0.7); border: 2px solid #fff; border-radius: 50%; color: white; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; pointer-events: auto; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui" class="hidden">
+        <div>Waktu: <span id="ui-time">10:00</span></div>
+        <div>HP Player: <span id="ui-hp" style="color: #00ff00; font-weight: bold;">100</span></div>
+        <div>Zombie: <span id="ui-zombies" style="color: #ff0000; font-weight: bold;">9/9</span></div>
+        <div>Senjata: <span id="ui-weapon" style="color: #00ffff; font-weight: bold;">Pisau</span></div>
+    </div>
+    <div id="crosshair" class="hidden"></div>
+
+    <canvas id="minimap" class="hidden" width="140" height="110"></canvas>
+
+    <div id="start-screen" class="screen">
+        <h1>ZOMBIE ESCAPE 3D</h1>
+        <p>Jelajahi labirin 20 ruangan berdinding hitam yang terhubung pintu. Cari 3 senjata di lemari merah. Habisi 9 zombie yang mengejar dan siap menyerang Anda!</p>
+        <button id="btn-start">MULAI PERMAINAN</button>
+    </div>
+
+    <div id="gameover-screen" class="screen hidden">
+        <h1>GAME OVER</h1>
+        <p id="fail-reason">Darah Anda habis diserang zombie.</p>
+        <button onclick="location.reload()" style="padding: 10px 30px; font-size: 18px; background: #ff0000; color: white; border: 2px solid #fff; border-radius: 5px;">MAIN LAGI</button>
+    </div>
+
+    <div id="win-screen" class="screen hidden">
+        <h1>KAMU MENANG!</h1>
+        <p>Luar biasa! Semua zombie berhasil dibasmi tepat waktu.</p>
+        <button onclick="location.reload()" style="padding: 10px 30px; font-size: 18px; background: #00ff00; color: #000; border: 2px solid #000; border-radius: 5px; font-weight: bold;">MAIN LAGI</button>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="touch-joystick"><div id="joystick-knob"></div></div>
+        <div id="btn-attack">SERANG</div>
+        <div id="btn-switch">GANTI</div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, clock;
+        let player = { hp: 100, speed: 0.15, currentWeapon: 'Pisau' };
+        let weaponsFound = { 'Pistol': false, 'Shotgun': false, 'Kapak': false };
+        let weaponsList = ['Pisau', 'Pistol', 'Shotgun', 'Kapak'];
+        let weaponIndex = 0;
+        
+        let zombies = [];
+        let cabinets = [];
+        let walls = [];
+        
+        let gameTime = 600; 
+        let gameActive = false;
+        let totalZombies = 9;
+        let isMobile = false;
+
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        const PI_2 = Math.PI / 2;
+
+        const container = document.getElementById('canvas-container');
+        const minimapCanvas = document.getElementById('minimap');
+        const minimapCtx = minimapCanvas.getContext('2d');
+
+        const ROOM_SIZE = 15;
+        const GRID_X = 5;
+        const GRID_Z = 4;
+        const MAP_WIDTH = GRID_X * ROOM_SIZE;
+        const MAP_HEIGHT = GRID_Z * ROOM_SIZE;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x222222); 
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.6, 0); 
+            clock = new THREE.Clock();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(renderer.domElement);
+
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.3);
+            mainLight.position.set(15, 30, 15);
+            scene.add(mainLight);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambient);
+
+            buildMap();
+            spawnItemsAndEnemies();
+            setupControls();
+            detectDevice();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createWallMesh(w, h, d, x, z) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 }); 
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, h/2, z);
+            scene.add(mesh);
+            walls.push(mesh);
+            
+            mesh.userData = { type: 'wall', w: w, d: d, x: x, z: z };
+        }
+
+        function buildMap() {
+            const floorGeo = new THREE.PlaneGeometry(120, 120);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0xb5b5b5, roughness: 0.8 });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            scene.add(floor);
+
+            const startX = -(GRID_X * ROOM_SIZE) / 2;
+            const startZ = -(GRID_Z * ROOM_SIZE) / 2;
+
+            // FIX: Ukuran pintu tengah agar ruangan tidak menutup mati
+            const DOOR_SIZE = 3.8; 
+            const sideWallLength = (ROOM_SIZE - DOOR_SIZE) / 2; 
+
+            // Dinding Vertikal
+            for (let i = 0; i <= GRID_X; i++) {
+                for (let j = 0; j < GRID_Z; j++) {
+                    let posX = startX + i * ROOM_SIZE;
+                    let posZ = startZ + j * ROOM_SIZE + ROOM_SIZE / 2;
+                    
+                    if (i === 0 || i === GRID_X) {
+                        createWallMesh(0.4, 4, ROOM_SIZE, posX, posZ);
+                    } else {
+                        createWallMesh(0.4, 4, sideWallLength, posX, posZ - ROOM_SIZE/2 + sideWallLength/2);
+                        createWallMesh(0.4, 4, sideWallLength, posX, posZ + ROOM_SIZE/2 - sideWallLength/2);
+                    }
+                }
+            }
+
+            // Dinding Horizontal
+            for (let i = 0; i < GRID_X; i++) {
+                for (let j = 0; j <= GRID_Z; j++) {
+                    let posX = startX + i * ROOM_SIZE + ROOM_SIZE / 2;
+                    let posZ = startZ + j * ROOM_SIZE;
+                    
+                    if (j === 0 || j === GRID_Z) {
+                        createWallMesh(ROOM_SIZE, 4, 0.4, posX, posZ);
+                    } else {
+                        createWallMesh(sideWallLength, 4, 0.4, posX - ROOM_SIZE/2 + sideWallLength/2, posZ);
+                        createWallMesh(sideWallLength, 4, 0.4, posX + ROOM_SIZE/2 - sideWallLength/2, posZ);
+                    }
+                }
+            }
+        }
+
+        function spawnItemsAndEnemies() {
+            let roomCenters = [];
+            const startX = -(GRID_X * ROOM_SIZE) / 2;
+            const startZ = -(GRID_Z * ROOM_SIZE) / 2;
+
+            for(let i=0; i<GRID_X; i++) {
+                for(let j=0; j<GRID_Z; j++) {
+                    if (i === Math.floor(GRID_X/2) && j === Math.floor(GRID_Z/2)) continue; 
+                    roomCenters.push({
+                        x: startX + i * ROOM_SIZE + ROOM_SIZE/2,
+                        z: startZ + j * ROOM_SIZE + ROOM_SIZE/2
+                    });
+                }
+            }
+
+            roomCenters.sort(() => Math.random() - 0.5);
+
+            let weaponsToHide = ['Pistol', 'Shotgun', 'Kapak'];
+            for(let i = 0; i < 3; i++) {
+                let pos = roomCenters.pop();
+                const cabGeo = new THREE.BoxGeometry(1.5, 2.8, 0.8);
+                const cabMat = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.4 });
+                const cabinet = new THREE.Mesh(cabGeo, cabMat);
+                
+                cabinet.position.set(pos.x + (Math.random() - 0.5)*2, 1.4, pos.z + (Math.random() - 0.5)*2);
+                cabinet.userData = { containsWeapon: weaponsToHide[i], opened: false };
+                scene.add(cabinet);
+                cabinets.push(cabinet);
+            }
+
+            for(let i = 0; i < totalZombies; i++) {
+                let pos = roomCenters[i % roomCenters.length];
+                const zombieGroup = new THREE.Group();
+                
+                const bodyGeo = new THREE.CylinderGeometry(0.4, 0.4, 1.8, 8);
+                const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1a331a, roughness: 0.8 });
+                const body = new THREE.Mesh(bodyGeo, bodyMat);
+                body.position.y = 0.9;
+                zombieGroup.add(body);
+
+                const headGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+                const headMat = new THREE.MeshStandardMaterial({ color: 0x244724 });
+                const head = new THREE.Mesh(headGeo, headMat);
+                head.position.y = 2.05;
+                zombieGroup.add(head);
+
+                zombieGroup.position.set(pos.x + (Math.random() - 0.5)*3, 0, pos.z + (Math.random() - 0.5)*3);
+                zombieGroup.userData = { hp: 100, speed: 0.045 }; 
+                
+                scene.add(zombieGroup);
+                zombies.push(zombieGroup);
+            }
+        }
+
+        function startGame(e) {
+            if(e) { e.preventDefault(); e.stopPropagation(); }
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('ui').classList.remove('hidden');
+            document.getElementById('crosshair').classList.remove('hidden');
+            minimapCanvas.classList.remove('hidden');
+            
+            if(!isMobile) {
+                container.requestPointerLock();
+            }
+            clock.getDelta();
+            gameActive = true;
+        }
+
+        function detectDevice() {
+            const startBtn = document.getElementById('btn-start');
+            if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+                isMobile = true;
+                document.getElementById('mobile-controls').style.display = 'block';
+                startBtn.addEventListener('touchstart', startGame, { passive: false });
+                startBtn.addEventListener('click', startGame);
+                setupMobileTouch();
+            } else {
+                startBtn.addEventListener('click', startGame);
+            }
+        }
+
+        function setupControls() {
+            document.addEventListener('mousemove', (e) => {
+                if (!gameActive || isMobile || document.pointerLockElement !== container) return;
+                euler.setFromQuaternion(camera.quaternion);
+                euler.y -= e.movementX * 0.0025;
+                euler.x -= e.movementY * 0.0025;
+                euler.x = Math.max(-PI_2, Math.min(PI_2, euler.x));
+                camera.quaternion.setFromEuler(euler);
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if(e.code === 'KeyW') moveForward = true;
+                if(e.code === 'KeyS') moveBackward = true;
+                if(e.code === 'KeyA') moveLeft = true;
+                if(e.code === 'KeyD') moveRight = true;
+                if(e.code === 'KeyQ') cycleWeapon();
+            });
+
+            document.addEventListener('keyup', (e) => {
+                if(e.code === 'KeyW') moveForward = false;
+                if(e.code === 'KeyS') moveBackward = false;
+                if(e.code === 'KeyA') moveLeft = false;
+                if(e.code === 'KeyD') moveRight = false;
+            });
+
+            document.addEventListener('mousedown', (e) => {
+                if (gameActive && !isMobile && e.button === 0) performAction();
+            });
+        }
+
+        let touchStartX = 0, touchStartY = 0;
+        let cameraTouchId = null;
+        let lastCameraX = 0, lastCameraY = 0;
+
+        function setupMobileTouch() {
+            const joystick = document.getElementById('touch-joystick');
+            const knob = document.getElementById('joystick-knob');
+            const btnAttack = document.getElementById('btn-attack');
+            const btnSwitch = document.getElementById('btn-switch');
+
+            joystick.addEventListener('touchstart', (e) => {
+                const touch = e.touches[0];
+                touchStartX = touch.clientX;
+                touchStartY = touch.clientY;
+            });
+
+            joystick.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                let dX = touch.clientX - touchStartX;
+                let dY = touch.clientY - touchStartY;
+                
+                const limit = 35;
+                const distance = Math.sqrt(dX*dX + dY*dY);
+                if (distance > limit) {
+                    dX = (dX / distance) * limit;
+                    dY = (dY / distance) * limit;
+                }
+                
+                knob.style.transform = `translate(${dX}px, ${dY}px)`;
+
+                moveForward = dY < -10;
+                moveBackward = dY > 10;
+                moveLeft = dX < -10;
+                moveRight = dX > 10;
+            });
+
+            joystick.addEventListener('touchend', () => {
+                knob.style.transform = 'translate(0px, 0px)';
+                moveForward = moveBackward = moveLeft = moveRight = false;
+            });
+
+            window.addEventListener('touchstart', (e) => {
+                if (!gameActive) return;
+                for (let touch of e.changedTouches) {
+                    if (touch.clientX > window.innerWidth / 2) {
+                        cameraTouchId = touch.identifier;
+                        lastCameraX = touch.clientX;
+                        lastCameraY = touch.clientY;
+                    }
+                }
+            });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!gameActive || cameraTouchId === null) return;
+                for (let touch of e.touches) {
+                    if (touch.identifier === cameraTouchId) {
+                        let dX = touch.clientX - lastCameraX;
+                        let dY = touch.clientY - lastCameraY;
+
+                        euler.setFromQuaternion(camera.quaternion);
+                        euler.y -= dX * 0.006;
+                        euler.x -= dY * 0.006;
+                        euler.x = Math.max(-PI_2, Math.min(PI_2, euler.x));
+                        camera.quaternion.setFromEuler(euler);
+
+                        lastCameraX = touch.clientX;
+                        lastCameraY = touch.clientY;
+                    }
+                }
+            });
+
+            window.addEventListener('touchend', (e) => {
+                for (let touch of e.changedTouches) {
+                    if (touch.identifier === cameraTouchId) cameraTouchId = null;
+                }
+            });
+
+            btnAttack.addEventListener('touchstart', (e) => { e.preventDefault(); performAction(); });
+            btnSwitch.addEventListener('touchstart', (e) => { e.preventDefault(); cycleWeapon(); });
+        }
+
+        function cycleWeapon() {
+            let count = 0;
+            do {
+                weaponIndex = (weaponIndex + 1) % weaponsList.length;
+                let check = weaponsList[weaponIndex];
+                if(check === 'Pisau' || weaponsFound[check] === true) {
+                    player.currentWeapon = check;
+                    document.getElementById('ui-weapon').innerText = check;
+                    break;
+                }
+                count++;
+            } while (count < 4);
+        }
+
+        function performAction() {
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+
+            const hitsCabinet = raycaster.intersectObjects(cabinets);
+            if(hitsCabinet.length > 0 && hitsCabinet[0].distance < 3.5) {
+                let cab = hitsCabinet[0].object;
+                if(!cab.userData.opened) {
+                    cab.userData.opened = true;
+                    cab.material.color.setHex(0x0000ff); 
+                    let found = cab.userData.containsWeapon;
+                    weaponsFound[found] = true;
+                    
+                    alert(`Senjata didapatkan: ${found}!`);
+                    player.currentWeapon = found;
+                    document.getElementById('ui-weapon').innerText = found;
+                    return;
+                }
+            }
+
+            let dmg = 0; let range = 0;
+            if(player.currentWeapon === 'Pisau') { dmg = 40; range = 2.5; }
+            else if(player.currentWeapon === 'Kapak') { dmg = 65; range = 3.2; }
+            else if(player.currentWeapon === 'Pistol') { dmg = 25; range = 25; }
+            else if(player.currentWeapon === 'Shotgun') { dmg = 90; range = 12; }
+
+            let targetZombies = [];
+            zombies.forEach(z => targetZombies.push(z.children[0], z.children[1]));
+
+            const hitZombies = raycaster.intersectObjects(targetZombies);
+            if(hitZombies.length > 0 && hitZombies[0].distance <= range) {
+                let activeZombie = hitZombies[0].object.parent;
+                activeZombie.userData.hp -= dmg;
+
+                let part = hitZombies[0].object;
+                let oldHex = part.material.color.getHex();
+                part.material.color.setHex(0xffffff);
+                setTimeout(() => part.material.color.setHex(oldHex), 80);
+
+                if(activeZombie.userData.hp <= 0) {
+                    scene.remove(activeZombie);
+                    zombies = zombies.filter(z => z !== activeZombie);
+                    totalZombies--;
+                    document.getElementById('ui-zombies').innerText = `${totalZombies}/9`;
+                    if(totalZombies <= 0) endGame(true);
+                }
+            }
+        }
+
+        function updatePlayer() {
+            if (!gameActive) return;
+
+            const dir = new THREE.Vector3();
+            const fwd = new THREE.Vector3(0, 0, Number(moveBackward) - Number(moveForward));
+            const side = new THREE.Vector3(Number(moveRight) - Number(moveLeft), 0, 0);
+
+            dir.copy(fwd).applyQuaternion(camera.quaternion).add(side.applyQuaternion(camera.quaternion));
+            dir.y = 0; 
+            dir.normalize().multiplyScalar(player.speed);
+
+            let oldPos = camera.position.clone();
+            camera.position.add(dir);
+
+            for(let wall of walls) {
+                let wBox = new THREE.Box3().setFromObject(wall);
+                let pBox = new THREE.Box3(
+                    new THREE.Vector3(camera.position.x - 0.4, 0, camera.position.z - 0.4),
+                    new THREE.Vector3(camera.position.x + 0.4, 4, camera.position.z + 0.4)
+                );
+                if(wBox.intersectsBox(pBox)) {
+                    camera.position.copy(oldPos);
+                    break;
+                }
+            }
+        }
+
+        function updateZombies() {
+            if (!gameActive) return;
+
+            zombies.forEach(zombie => {
+                let distance = zombie.position.distanceTo(camera.position);
+
+                // Zombie mendeteksi dan mengejar pemain
+                if(distance < 25) {
+                    zombie.lookAt(camera.position.x, zombie.position.y, camera.position.z);
+                    let track = new THREE.Vector3().subVectors(camera.position, zombie.position);
+                    track.y = 0;
+                    track.normalize().multiplyScalar(zombie.userData.speed);
+                    zombie.position.add(track);
+
+                    // FIX: Jarak serang kontak fisik zombie mendatangkan damage nyata ke HP
+                    if(distance < 1.4) {
+                        player.hp -= 0.5;
+                        document.getElementById('ui-hp').innerText = Math.max(0, Math.floor(player.hp));
+                        if(player.hp <= 0) endGame(false, "Darah Anda habis karena serangan zombie.");
+                    }
+                }
+            });
+        }
+
+        function drawMinimap() {
+            if (!gameActive) return;
+            minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+
+            function toMinimap(x, z) {
+                let cX = ((x + MAP_WIDTH / 2) / MAP_WIDTH) * minimapCanvas.width;
+                let cY = ((z + MAP_HEIGHT / 2) / MAP_HEIGHT) * minimapCanvas.height;
+                return { x: cX, y: cY };
+            }
+
+            minimapCtx.fillStyle = "#666666";
+            walls.forEach(w => {
+                if(w.userData && w.userData.type === 'wall') {
+                    let d = w.userData;
+                    let s = toMinimap(d.x - d.w/2, d.z - d.d/2);
+                    let e = toMinimap(d.x + d.w/2, d.z + d.d/2);
+                    minimapCtx.fillRect(s.x, s.y, Math.max(2, e.x-s.x), Math.max(2, e.y-s.y));
+                }
+            });
+
+            cabinets.forEach(c => {
+                let p = toMinimap(c.position.x, c.position.z);
+                minimapCtx.fillStyle = c.userData.opened ? "#0000ff" : "#ff0000";
+                minimapCtx.fillRect(p.x - 2, p.y - 2, 4, 4);
+            });
+
+            minimapCtx.fillStyle = "#00ff00";
+            zombies.forEach(z => {
+                let p = toMinimap(z.position.x, z.position.z);
+                minimapCtx.beginPath(); minimapCtx.arc(p.x, p.y, 2, 0, Math.PI*2); minimapCtx.fill();
+            });
+
+            let pPos = toMinimap(camera.position.x, camera.position.z);
+            let look = new THREE.Vector3();
+            camera.getWorldDirection(look);
+
+            minimapCtx.strokeStyle = "#00ffff"; minimapCtx.lineWidth = 2;
+            minimapCtx.beginPath(); minimapCtx.moveTo(pPos.x, pPos.y);
+            minimapCtx.lineTo(pPos.x + look.x * 12, pPos.y + look.z * 12); minimapCtx.stroke();
+
+            minimapCtx.fillStyle = "#00ffff";
+            minimapCtx.beginPath(); minimapCtx.arc(pPos.x, pPos.y, 3, 0, Math.PI*2); minimapCtx.fill();
+        }
+
+        function updateTimer() {
+            if (!gameActive) return;
+            gameTime -= clock.getDelta();
+            if(gameTime <= 0) { endGame(false, "Waktu 10 menit telah habis!"); return; }
+
+            let m = Math.floor(gameTime / 60);
+            let s = Math.floor(gameTime % 60);
+            document.getElementById('ui-time').innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function endGame(win, msg = "") {
+            gameActive = false;
+            document.getElementById('ui').classList.add('hidden');
+            minimapCanvas.classList.add('hidden');
+            document.getElementById('crosshair').classList.add('hidden');
+
+            if(win) {
+                document.getElementById('win-screen').classList.remove('hidden');
+            } else {
+                document.getElementById('fail-reason').innerText = msg;
+                document.getElementById('gameover-screen').classList.remove('hidden');
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function loop() {
+            requestAnimationFrame(loop);
+            updatePlayer();
+            updateZombies();
+            updateTimer();
+            drawMinimap();
+            renderer.render(scene, camera);
+        }
+
+        init();
+        loop();
+    </script>
+</body>
+</html>
